@@ -1,0 +1,75 @@
+# Build, test, and deploy the API
+
+name: CI/CD Nestjs to ECR them EC2
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+    # CI Code Checks
+    ci:
+      runs-on: ubuntu-latest
+
+      steps:
+        - name: Checkout code
+          uses: actions/checkout@v3
+
+        - name: Set up Node.js
+          uses: actions/setup-node@v3
+          with:
+            node-version: 22.20.0
+
+        - name: Install dependencies
+          run: npm ci
+          working-directory: ./api
+
+        - name: Generate Prisma client
+          run: npx prisma generate
+          working-directory: ./api
+
+        - name: Lint
+          run: npm run lint:ci
+          working-directory: ./api
+
+        - name: Run tests
+          run: npm test 
+          working-directory: ./api
+
+        - name: NPM audit (high severity)
+          run: npm audit --audit-level=high
+          working-directory: ./api
+
+    deploy:
+      needs: ci
+      runs-on: ubuntu-latest
+      permissions:
+        id-token: write
+        contents: read
+
+      steps:
+        - name: Checkout code
+          uses: actions/checkout@v4
+
+        - name: Configure AWS OIDC
+          uses: aws-actions/configure-aws-credentials@v2
+          with:
+            aws-region: us-east-1
+
+        - name: Login to Amazon ECR
+          id: login-ecr
+          uses: aws-actions/amazon-ecr-login@v1
+
+        - name: Build, tag, and push image to Amazon ECR
+          env:
+            ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+            ECR_REPOSITORY: nestjs-api-repo
+            IMAGE_TAG: latest
+          run: |
+            docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG ./api
+            docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+
+        - name: Deploy to EC2 (placeholder)
+          run: echo "Deploying to EC2... (this step needs to be implemented)"
